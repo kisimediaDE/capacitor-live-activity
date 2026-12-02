@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
-import admin from 'firebase-admin';
+import { cert, getApps, initializeApp, type ServiceAccount } from 'firebase-admin/app';
+import { getMessaging, type Message } from 'firebase-admin/messaging';
 import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
@@ -20,16 +21,16 @@ function logObj(label: string, obj: unknown) {
 // ---- Init Firebase Admin (robust) ----
 (() => {
   try {
-    if (admin.apps.length) return;
+    if (getApps().length) return;
     const keyPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
     if (keyPath && fs.existsSync(keyPath)) {
       const serviceAccount = JSON.parse(fs.readFileSync(path.resolve(keyPath), 'utf8'));
-      admin.initializeApp({
-        credential: admin.credential.cert(serviceAccount as admin.ServiceAccount),
+      initializeApp({
+        credential: cert(serviceAccount as ServiceAccount),
         projectId: process.env.GOOGLE_CLOUD_PROJECT || serviceAccount.project_id,
       });
     } else {
-      admin.initializeApp();
+      initializeApp();
     }
     logHeader('Firebase Admin SDK init OK');
   } catch (e) {
@@ -104,7 +105,7 @@ async function sendLiveActivityFCM(args: {
     throw new Error('APP_BUNDLE_ID is required to send Live Activity pushes');
   }
 
-  const message: admin.messaging.Message = {
+  const message: Message = {
     token: args.fcmToken,
     apns: {
       liveActivityToken: args.liveActivityToken,
@@ -118,7 +119,7 @@ async function sendLiveActivityFCM(args: {
   };
   logObj('Final FCM message', message);
   try {
-    const res = await admin.messaging().send(message);
+    const res = await getMessaging().send(message);
     logHeader(`FCM SEND SUCCESS: ${res}`);
     return res;
   } catch (err) {
@@ -319,7 +320,7 @@ app.post('/ping', async (req, res) => {
   logObj('Incoming req.body', req.body);
   try {
     const { fcmToken } = req.body;
-    const id = await admin.messaging().send({
+    const id = await getMessaging().send({
       token: fcmToken,
       notification: { title: 'Ping', body: 'FCM works 🎉' },
       apns: {

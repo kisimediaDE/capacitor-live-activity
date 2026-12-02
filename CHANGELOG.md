@@ -1,5 +1,25 @@
 # Changelog
 
+## [9.0.0] - 2026-12-02
+
+### Breaking
+
+- Requires Capacitor 9, Node.js 24+, Xcode 27+, and an iOS 16.0 or later deployment target. Live Activities require iOS 16.2 or later.
+- Follow the [9.0.0 upgrade notes](./BREAKING-9.0.0.md) to migrate the app and widget targets.
+
+### Changed
+
+- The iOS plugin uses the Capacitor 9 Swift package from source and declares its Capacitor dependency for CocoaPods.
+- The iOS plugin ships a privacy manifest for its use of app-local `UserDefaults`.
+- The iOS example uses the Capacitor 9 SwiftUI entry point, Swift Package Manager, and Vite 8.
+- The example server uses the modular Firebase Admin 14 API and TypeScript 7.
+- CI uses Xcode 27 to validate the plugin and the example app with its widget extension.
+
+### Fixed
+
+- The Push demo subscribes before requesting the push-to-start token and registers each token listener once.
+- On iOS 16.0 and 16.1, the bridge loads safely and reports Live Activities as unavailable.
+
 ## [8.2.0] - 2026-06-03
 
 ### Added

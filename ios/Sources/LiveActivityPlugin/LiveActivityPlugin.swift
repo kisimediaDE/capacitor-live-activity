@@ -1,7 +1,11 @@
 import Capacitor
 import Foundation
 
-@available(iOS 16.2, *)
+// Capacitor owns the call during dispatch. The task only completes it once after reading its arguments.
+private struct AsyncPluginCall: @unchecked Sendable {
+    let call: CAPPluginCall
+}
+
 @objc(LiveActivityPlugin)
 public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "LiveActivityPlugin"
@@ -22,14 +26,27 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getActivityPushTokens", returnType: CAPPluginReturnPromise),
     ]
 
-    private let implementation = LiveActivity()
+    private let implementationStorage: AnyObject? = {
+        guard #available(iOS 16.2, *) else { return nil }
+        return LiveActivity()
+    }()
+
+    @available(iOS 16.2, *)
+    private var implementation: LiveActivity? { implementationStorage as? LiveActivity }
 
     public override func load() {
         super.load()
-        implementation.plugin = self
+        if #available(iOS 16.2, *) {
+            implementation?.plugin = self
+        }
     }
 
     @objc func startActivity(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *), let implementation else {
+            call.unavailable("Live Activities require iOS 16.2+")
+            return
+        }
+
         guard let id = call.getString("id"),
             let attributes = call.getObject("attributes") as? [String: String],
             let contentState = call.getObject("contentState") as? [String: String]
@@ -38,41 +55,48 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
+        let response = AsyncPluginCall(call: call)
         Task {
             do {
                 try await implementation.start(
                     id: id, attributes: attributes, content: contentState)
-                call.resolve()
+                response.call.resolve()
             } catch {
-                call.reject("Failed to start activity: \(error.localizedDescription)")
+                response.call.reject("Failed to start activity: \(error.localizedDescription)")
             }
         }
     }
 
     @objc func startActivityWithPush(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *), let implementation else {
+            call.unavailable("Live Activities require iOS 16.2+")
+            return
+        }
+
         let id = call.getString("id") ?? UUID().uuidString
         let attributes = call.getObject("attributes") as? [String: String] ?? [:]
         let contentState = call.getObject("contentState") as? [String: String] ?? [:]
 
+        let response = AsyncPluginCall(call: call)
         Task {
             do {
                 let activityId = try await implementation.startActivityWithPush(
                     id, attributes: attributes, content: contentState
                 )
-                call.resolve(["activityId": activityId])
+                response.call.resolve(["activityId": activityId])
             } catch {
-                call.reject("startActivityWithPush failed: \(error.localizedDescription)")
+                response.call.reject("startActivityWithPush failed: \(error.localizedDescription)")
             }
         }
     }
 
     @objc func startActivityScheduled(_ call: CAPPluginCall) {
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), let implementation {
             guard let id = call.getString("id"),
                 let attributes = call.getObject("attributes") as? [String: String],
                 let contentState = call.getObject("contentState") as? [String: String],
                 let startDate = call.getDouble("startDate"),
-                let alertConfig = call.getObject("alertConfiguration")
+                let alertConfiguration = call.getObject("alertConfiguration")
             else {
                 call.reject("Missing required parameters for scheduled activity")
                 return
@@ -80,6 +104,8 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
 
             let enablePushToUpdate = call.getBool("enablePushToUpdate") ?? false
             let styleString = call.getString("style") ?? "standard"
+            let alertConfig = alertConfiguration.compactMapValues { $0 as? String }
+            let response = AsyncPluginCall(call: call)
 
             Task {
                 do {
@@ -92,9 +118,9 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                         enablePushToUpdate: enablePushToUpdate,
                         style: styleString
                     )
-                    call.resolve(["activityId": activityId])
+                    response.call.resolve(["activityId": activityId])
                 } catch {
-                    call.reject("startActivityScheduled failed: \(error.localizedDescription)")
+                    response.call.reject("startActivityScheduled failed: \(error.localizedDescription)")
                 }
             }
         } else {
@@ -103,6 +129,11 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func updateActivity(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *), let implementation else {
+            call.unavailable("Live Activities require iOS 16.2+")
+            return
+        }
+
         guard let id = call.getString("id"),
             let contentState = call.getObject("contentState") as? [String: String]
         else {
@@ -110,13 +141,19 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
+        let response = AsyncPluginCall(call: call)
         Task {
             await implementation.update(id: id, content: contentState)
-            call.resolve()
+            response.call.resolve()
         }
     }
 
     @objc func endActivity(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *), let implementation else {
+            call.unavailable("Live Activities require iOS 16.2+")
+            return
+        }
+
         guard let id = call.getString("id"),
             let contentState = call.getObject("contentState") as? [String: String]
         else {
@@ -125,7 +162,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         let dismissalPolicy = call.getString("dismissalPolicy")
-        let dismissalDate = call.getDouble("dismissalDate").map(NSNumber.init(value:))
+        let dismissalDate = call.getDouble("dismissalDate")
 
         if let dismissalPolicy, !["default", "immediate", "after"].contains(dismissalPolicy) {
             call.reject("Invalid dismissalPolicy: \(dismissalPolicy)")
@@ -137,20 +174,24 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
+        let response = AsyncPluginCall(call: call)
         Task {
             await implementation.end(
                 id: id,
                 content: contentState,
                 dismissalPolicy: dismissalPolicy,
-                dismissalDate: dismissalDate
+                dismissalDate: dismissalDate.map(NSNumber.init(value:))
             )
-            call.resolve()
+            response.call.resolve()
         }
     }
 
     @objc func isAvailable(_ call: CAPPluginCall) {
-        let available = implementation.isAvailable()
-        call.resolve(["value": available])
+        guard #available(iOS 16.2, *), let implementation else {
+            call.resolve(["value": false])
+            return
+        }
+        call.resolve(["value": implementation.isAvailable()])
     }
 
     @objc func isRunning(_ call: CAPPluginCall) {
@@ -158,29 +199,31 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             call.reject("Missing activity id")
             return
         }
-        let running = implementation.isRunning(id: id)
-        call.resolve(["value": running])
+        guard #available(iOS 16.2, *), let implementation else {
+            call.resolve(["value": false])
+            return
+        }
+        call.resolve(["value": implementation.isRunning(id: id)])
     }
 
     @objc func getCurrentActivity(_ call: CAPPluginCall) {
-        let id = call.getString("id")
-
-        let result = implementation.getCurrent(id: id)
-
-        if let result = result {
-            call.resolve(result)
-        } else {
-            call.resolve([:])  // oder call.reject("No active activity found")
+        guard #available(iOS 16.2, *), let implementation else {
+            call.resolve([:])
+            return
         }
+        call.resolve(implementation.getCurrent(id: call.getString("id")) ?? [:])
     }
 
     @objc func listActivities(_ call: CAPPluginCall) {
-        let items = implementation.listActivities()
-        call.resolve(["items": items])
+        guard #available(iOS 16.2, *), let implementation else {
+            call.resolve(["items": []])
+            return
+        }
+        call.resolve(["items": implementation.listActivities()])
     }
 
     @objc func observePushToStartToken(_ call: CAPPluginCall) {
-        if #available(iOS 17.2, *) {
+        if #available(iOS 17.2, *), let implementation {
             implementation.observePushToStartToken()
             call.resolve()
         } else {
@@ -189,6 +232,11 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func setUpdateTokenEndpoint(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *), let implementation else {
+            call.unavailable("Live Activities require iOS 16.2+")
+            return
+        }
+
         guard let url = call.getString("url") else {
             call.reject("Missing update token endpoint url")
             return
@@ -214,6 +262,10 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @objc func getActivityPushTokens(_ call: CAPPluginCall) {
+        guard #available(iOS 16.2, *), let implementation else {
+            call.resolve(["items": []])
+            return
+        }
         let id = call.getString("id")
         call.resolve(["items": implementation.getActivityPushTokens(id: id)])
     }

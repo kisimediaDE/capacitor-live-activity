@@ -4,7 +4,7 @@
 [![bundle size](https://img.shields.io/bundlephobia/minzip/capacitor-live-activity)](https://bundlephobia.com/result?p=capacitor-live-activity)
 [![License: MIT](https://img.shields.io/npm/l/capacitor-live-activity)](./LICENSE)
 [![Platforms](https://img.shields.io/badge/platforms-iOS-orange)](#-platform-behavior)
-[![Capacitor](https://img.shields.io/badge/capacitor-8.x-blue)](https://capacitorjs.com/)
+[![Capacitor](https://img.shields.io/badge/capacitor-9.x-blue)](https://capacitorjs.com/)
 
 A Capacitor plugin for managing iOS Live Activities using ActivityKit and Swift.
 
@@ -16,13 +16,12 @@ A Capacitor plugin for managing iOS Live Activities using ActivityKit and Swift.
 - [📡 capacitor-live-activity](#-capacitor-live-activity)
   - [🧭 Table of contents](#-table-of-contents)
   - [📦 Install](#-install)
+  - [Upgrade from Capacitor 8](#upgrade-from-capacitor-8)
   - [🧩 Widget Setup (Required)](#-widget-setup-required)
     - [1. Add a Widget Extension in Xcode](#1-add-a-widget-extension-in-xcode)
     - [2. Configure the Widget (Example)](#2-configure-the-widget-example)
     - [3. Add GenericAttributes.swift to your Widget Target](#3-add-genericattributesswift-to-your-widget-target)
-      - [To make it available in your widget extension:](#to-make-it-available-in-your-widget-extension)
-      - [Why is this needed?](#why-is-this-needed)
-    - [4. Add Capability](#4-add-capability)
+    - [4. Enable Push Notifications (Optional)](#4-enable-push-notifications-optional)
     - [5. Ensure Inclusion in Build](#5-ensure-inclusion-in-build)
   - [🧠 Platform behavior](#-platform-behavior)
   - [💡 Usage Examples](#-usage-examples)
@@ -42,6 +41,7 @@ A Capacitor plugin for managing iOS Live Activities using ActivityKit and Swift.
     - [listActivities()](#listactivities)
     - [observePushToStartToken()](#observepushtostarttoken)
     - [setUpdateTokenEndpoint(...)](#setupdatetokenendpoint)
+    - [getActivityPushTokens(...)](#getactivitypushtokens)
     - [addListener('liveActivityPushToken', ...)](#addlistenerliveactivitypushtoken-)
     - [addListener('liveActivityPushToStartToken', ...)](#addlistenerliveactivitypushtostarttoken-)
     - [addListener('liveActivityUpdate', ...)](#addlistenerliveactivityupdate-)
@@ -54,6 +54,7 @@ A Capacitor plugin for managing iOS Live Activities using ActivityKit and Swift.
       - [LiveActivityState](#liveactivitystate)
       - [ListActivitiesResult](#listactivitiesresult)
       - [UpdateTokenEndpointOptions](#updatetokenendpointoptions)
+      - [GetActivityPushTokensResult](#getactivitypushtokensresult)
       - [PluginListenerHandle](#pluginlistenerhandle)
       - [PushTokenEvent](#pushtokenevent)
       - [PushToStartTokenEvent](#pushtostarttokenevent)
@@ -63,17 +64,22 @@ A Capacitor plugin for managing iOS Live Activities using ActivityKit and Swift.
 
 ## 📦 Install
 
-```bash
-npm install capacitor-live-activity
-npx cap sync
-```
+Version 9 requires Capacitor 9, Node.js 24+, and Xcode 27+. Set the iOS deployment target to at least 16.0. Live Activities use ActivityKit on iOS 16.2 and later.
 
-> [!NOTE]
-> This plugin requires **iOS 16.2+** to work properly due to `ActivityKit` API usage.
+```bash
+npm install capacitor-live-activity@^9
+npx cap sync ios
+```
 
 > [!IMPORTANT]
 > This plugin **requires a Live Activity widget extension** to be present and configured in your Xcode project.  
 > Without a widget, Live Activities will not appear on the lock screen or Dynamic Island.
+
+## Upgrade from Capacitor 8
+
+Follow the [Capacitor 9 app migration guide](https://capacitorjs.com/docs/updating/9-0), including the SwiftUI entry point. Set the iOS deployment target to 16.0 or later for both the app and widget targets. If you use CocoaPods, update the deployment target in `ios/App/Podfile` as well. See the [plugin upgrade notes](./BREAKING-9.0.0.md) for Swift Package Manager and CocoaPods details.
+
+For projects on Capacitor 8, install `capacitor-live-activity@8`.
 
 ## 🧩 Widget Setup (Required)
 
@@ -130,30 +136,11 @@ struct LiveActivityWidgetLiveActivity: Widget {
 
 ### 3. Add GenericAttributes.swift to your Widget Target
 
-To support Live Activities with dynamic values, this plugin uses a shared Swift struct called GenericAttributes.
+The plugin and widget need the same `GenericAttributes` definition. Add `node_modules/capacitor-live-activity/ios/Sources/LiveActivityPlugin/Shared/GenericAttributes.swift` to your Xcode project, select **Copy files to destination**, and include it in the widget extension target. This path works with both Swift Package Manager and CocoaPods.
 
-> By default, it’s located under: Pods > CapacitorLiveActivity > LiveActivityPlugin > Shared > GenericAttributes.swift
+### 4. Enable Push Notifications (Optional)
 
-#### To make it available in your widget extension:
-
-1. Open Xcode and go to the File Navigator.
-2. Expand Pods > CapacitorLiveActivity > Shared.
-3. Copy GenericAttributes.swift to Widget Extension Target, e.g. LiveActivityWidget
-4. Make sure to select "Copy files to destination"
-
-#### Why is this needed?
-
-Xcode doesn’t automatically include files from a CocoaPods plugin into your widget target.
-Without this step, your widget won’t compile because it cannot find GenericAttributes.
-
-### 4. Add Capability
-
-Go to your main app target → Signing & Capabilities tab and add:
-
-- Background Modes → Background fetch
-- Go to your app target → Signing & Capabilities:
-  - ✅ Push Notifications
-  - ✅ Live Activities
+To start or update Live Activities remotely, enable **Push Notifications** under **Signing & Capabilities** on the app target and configure APNs or your push provider. Local activities require only the widget and the `Info.plist` entry below.
 
 ### 5. Ensure Inclusion in Build
 
@@ -169,10 +156,11 @@ Go to your main app target → Signing & Capabilities tab and add:
 ## 🧠 Platform behavior
 
 - iOS 16.2+: Live Activities (local start/update/end)
-- iOS 17.2+: Remote start via push (push-to-start) and per-activity push updates
+- iOS 16.2+: Per-activity push updates for activities started with push enabled
+- iOS 17.2+: Remote start via push-to-start
 - iOS 26.0+: Schedule Live Activities to start at a future date
-- Real device required (no Simulator)
-- For remote flows, test with the app in background/terminated
+- Use a physical device for end-to-end testing, especially APNs delivery and Dynamic Island behavior.
+- The web implementation reports Live Activities as unavailable. Native support is iOS-only.
 
 ## 💡 Usage Examples
 
@@ -288,16 +276,7 @@ const latestToken = items.at(-1)?.token;
 
 ## 📱 Example App
 
-This plugin includes a fully functional demo app under the [`example-app/`](./example-app) directory.
-
-The demo is designed to run on real iOS devices and showcases multiple Live Activity types like delivery, timer, taxi, workout, and more.
-
-- Launch and test various Live Activities interactively
-- Trigger updates and alert banners
-- View JSON state changes in a live log console
-
-> [!NOTE]
-> For full instructions, see [example-app/README.md](./example-app/README.md)
+The [example app](./example-app/README.md) includes local, scheduled, and push-driven Live Activity demos. The [example server](./example-server/README.md) sends remote start, update, and end events through Firebase Cloud Messaging.
 
 ## 🛠 API
 

@@ -2,12 +2,12 @@ import ActivityKit
 import Capacitor
 import Foundation
 
-private let EVT_PUSH_TOKEN = "liveActivityPushToken"
-private let EVT_PUSH_TO_START_TOKEN = "liveActivityPushToStartToken"
-private let EVT_ACTIVITY_UPDATE = "liveActivityUpdate"
-private let UPDATE_TOKEN_ENDPOINT_KEY =
+private let pushTokenEvent = "liveActivityPushToken"
+private let pushToStartTokenEvent = "liveActivityPushToStartToken"
+private let activityUpdateEvent = "liveActivityUpdate"
+private let updateTokenEndpointKey =
     "de.kisimedia.capacitor-live-activity.updateTokenEndpoint"
-private let CACHED_UPDATE_TOKENS_KEY =
+private let cachedUpdateTokensKey =
     "de.kisimedia.capacitor-live-activity.cachedUpdateTokens"
 
 private struct UpdateTokenEndpoint: Codable {
@@ -22,7 +22,8 @@ private struct CachedUpdateToken: Codable {
 }
 
 @available(iOS 16.2, *)
-@objc public class LiveActivity: NSObject {
+// The queues serialize all mutable state shared by calls and observation tasks.
+@objc public class LiveActivity: NSObject, @unchecked Sendable {
     private static let maxCachedUpdateTokens = 50
     private var activities: [String: Activity<GenericAttributes>] = [:]
     private var activityOrder: [String] = []
@@ -39,7 +40,11 @@ private struct CachedUpdateToken: Codable {
         label: "de.kisimedia.capacitor-live-activity.update-token-endpoint")
     private let tokenCacheQueue = DispatchQueue(
         label: "de.kisimedia.capacitor-live-activity.update-token-cache")
-    weak var plugin: CAPPlugin?
+    private weak var bridgePlugin: CAPPlugin?
+    var plugin: CAPPlugin? {
+        get { activitiesQueue.sync { bridgePlugin } }
+        set { activitiesQueue.sync { bridgePlugin = newValue } }
+    }
 
     override public init() {
         super.init()
@@ -138,7 +143,7 @@ private struct CachedUpdateToken: Codable {
         let attr = GenericAttributes(id: id, staticValues: attributes)
         let state = GenericAttributes.ContentState(values: content)
         let activity = try Activity<GenericAttributes>.request(
-            attributes: attr, contentState: state, pushType: nil)
+            attributes: attr, content: ActivityContent(state: state, staleDate: nil))
         setActivity(activity, for: id, observePushTokenUpdates: false)
     }
 
@@ -152,7 +157,7 @@ private struct CachedUpdateToken: Codable {
 
         let activity = try Activity<GenericAttributes>.request(
             attributes: attr,
-            contentState: state,
+            content: ActivityContent(state: state, staleDate: nil),
             pushType: .token
         )
 
@@ -278,37 +283,35 @@ private struct CachedUpdateToken: Codable {
             selectedActivity = firstRunningActivity()
         }
 
-        guard let a = selectedActivity else { return nil }
-        guard isRunningActivity(a) else { return nil }
+        guard let activity = selectedActivity, isRunningActivity(activity) else { return nil }
 
         return [
-            "id": a.id,
-            "values": a.content.state.values,
-            "isStale": a.content.staleDate != nil,
-            "isEnded": a.activityState == .ended,
-            "startedAt": a.content.state.values["startedAt"] ?? "",
+            "id": activity.id,
+            "values": activity.content.state.values,
+            "isStale": activity.content.staleDate != nil,
+            "isEnded": activity.activityState == .ended,
+            "startedAt": activity.content.state.values["startedAt"] ?? "",
         ]
     }
 
     @objc public func observeActivityUpdates() {
         Task { [weak self] in
-            for await a in Activity<GenericAttributes>.activityUpdates {
-                switch a.activityState {
+            for await activity in Activity<GenericAttributes>.activityUpdates {
+                switch activity.activityState {
                 case .active, .stale, .pending, .ended:
-                    self?.setActivity(a, for: a.attributes.id)
+                    self?.setActivity(activity, for: activity.attributes.id)
                 case .dismissed:
-                    self?.removeActivity(for: a.attributes.id)
+                    self?.removeActivity(for: activity.attributes.id)
                 @unknown default:
                     break
                 }
 
-                // Lebenszyklus-Event nach außen
-                self?.plugin?.notifyListeners(
-                    EVT_ACTIVITY_UPDATE,
+                self?.notifyListeners(
+                    activityUpdateEvent,
                     data: [
-                        "id": a.attributes.id,
-                        "activityId": a.id,
-                        "state": String(describing: a.activityState),
+                        "id": activity.attributes.id,
+                        "activityId": activity.id,
+                        "state": String(describing: activity.activityState),
                     ])
             }
         }
@@ -346,7 +349,7 @@ private struct CachedUpdateToken: Codable {
         let shouldObserve = shouldObservePushToken ?? shouldObserveDiscoveredPushTokens(
             for: activity.id)
         if shouldObserve {
-            observePushTokenUpdates(for: activity, logicalId: id)
+            observePushTokenUpdates(activityId: activity.id, logicalId: id)
         }
     }
 
@@ -391,14 +394,17 @@ private struct CachedUpdateToken: Codable {
             ]
         }
     }
+}
 
+@available(iOS 16.2, *)
+extension LiveActivity {
     @available(iOS 17.2, *)
     @objc public func observePushToStartToken() {
         Task { [weak self] in
             for await data in Activity<GenericAttributes>.pushToStartTokenUpdates {
                 let token = data.map { String(format: "%02x", $0) }.joined()
-                self?.plugin?.notifyListeners(
-                    EVT_PUSH_TO_START_TOKEN,
+                self?.notifyListeners(
+                    pushToStartTokenEvent,
                     data: [
                         "token": token
                     ])
@@ -406,17 +412,14 @@ private struct CachedUpdateToken: Codable {
         }
     }
 
-    private func observePushTokenUpdates(
-        for activity: Activity<GenericAttributes>,
-        logicalId id: String
-    ) {
+    private func observePushTokenUpdates(activityId: String, logicalId id: String) {
         let generation = UUID()
         let shouldCreateTask = activitiesQueue.sync {
-            if observedTokenActivityIds.contains(activity.id) {
+            if observedTokenActivityIds.contains(activityId) {
                 return false
             }
-            observedTokenActivityIds.insert(activity.id)
-            pushTokenObserverGenerations[activity.id] = generation
+            observedTokenActivityIds.insert(activityId)
+            pushTokenObserverGenerations[activityId] = generation
             return true
         }
 
@@ -425,21 +428,22 @@ private struct CachedUpdateToken: Codable {
         let task = Task { [weak self] in
             defer {
                 self?.finishObservingPushTokenUpdates(
-                    for: activity.id,
+                    for: activityId,
                     generation: generation
                 )
             }
+            guard let activity = self?.activity(for: id), activity.id == activityId else { return }
             for await data in activity.pushTokenUpdates {
                 let token = data.map { String(format: "%02x", $0) }.joined()
-                await self?.handlePushToken(id: id, activityId: activity.id, token: token)
+                await self?.handlePushToken(id: id, activityId: activityId, token: token)
             }
         }
 
         let shouldCancelTask = activitiesQueue.sync {
-            guard pushTokenObserverGenerations[activity.id] == generation else {
+            guard pushTokenObserverGenerations[activityId] == generation else {
                 return true
             }
-            pushTokenObserverTasks[activity.id] = task
+            pushTokenObserverTasks[activityId] = task
             return false
         }
         if shouldCancelTask {
@@ -470,15 +474,26 @@ private struct CachedUpdateToken: Codable {
     }
 
     private func handlePushToken(id: String, activityId: String, token: String) async {
-        let payload: [String: Any] = [
+        let payload = [
             "id": id,
             "activityId": activityId,
             "token": token,
         ]
         cacheUpdateToken(id: id, activityId: activityId, token: token)
 
-        plugin?.notifyListeners(EVT_PUSH_TOKEN, data: payload)
+        notifyListeners(pushTokenEvent, data: payload)
         await registerUpdateToken(payload: payload)
+    }
+
+    private func notifyListeners(_ event: String, data: [String: String]) {
+        guard let plugin else { return }
+        guard let queue = (plugin.bridge as? CapacitorBridge)?.dispatchQueue else {
+            plugin.notifyListeners(event, data: data)
+            return
+        }
+        queue.async { [weak self] in
+            self?.plugin?.notifyListeners(event, data: data)
+        }
     }
 
     private func cacheUpdateToken(id: String, activityId: String, token: String) {
@@ -507,7 +522,7 @@ private struct CachedUpdateToken: Codable {
         cachedUpdateTokens = Self.prunedCachedUpdateTokens(cachedUpdateTokens)
     }
 
-    private func registerUpdateToken(payload: [String: Any]) async {
+    private func registerUpdateToken(payload: [String: String]) async {
         guard let config = currentUpdateTokenConfiguration(),
             let url = URL(string: config.endpoint.url)
         else { return }
@@ -547,7 +562,7 @@ private struct CachedUpdateToken: Codable {
     }
 
     private static func loadUpdateTokenEndpoint() -> UpdateTokenEndpoint? {
-        guard let data = UserDefaults.standard.data(forKey: UPDATE_TOKEN_ENDPOINT_KEY) else {
+        guard let data = UserDefaults.standard.data(forKey: updateTokenEndpointKey) else {
             return nil
         }
 
@@ -556,11 +571,11 @@ private struct CachedUpdateToken: Codable {
 
     private static func saveUpdateTokenEndpoint(_ endpoint: UpdateTokenEndpoint) {
         guard let data = try? JSONEncoder().encode(endpoint) else { return }
-        UserDefaults.standard.set(data, forKey: UPDATE_TOKEN_ENDPOINT_KEY)
+        UserDefaults.standard.set(data, forKey: updateTokenEndpointKey)
     }
 
     private static func loadCachedUpdateTokens() -> [String: CachedUpdateToken] {
-        guard let data = UserDefaults.standard.data(forKey: CACHED_UPDATE_TOKENS_KEY) else {
+        guard let data = UserDefaults.standard.data(forKey: cachedUpdateTokensKey) else {
             return [:]
         }
 
@@ -598,7 +613,7 @@ private struct CachedUpdateToken: Codable {
         let prunedTokens = prunedCachedUpdateTokens(tokens)
 
         guard let data = try? JSONEncoder().encode(prunedTokens) else { return }
-        UserDefaults.standard.set(data, forKey: CACHED_UPDATE_TOKENS_KEY)
+        UserDefaults.standard.set(data, forKey: cachedUpdateTokensKey)
     }
 
     private static func prunedCachedUpdateTokens(

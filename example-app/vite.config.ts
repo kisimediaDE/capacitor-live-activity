@@ -1,25 +1,21 @@
+import { globSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
-import path from 'path';
-import fg from 'fast-glob';
 
-const htmlInputs = fg.sync(['src/index.html', 'src/demos/**/demo.html']).reduce((entries, file) => {
-  const name = file
-    .replace(/^src\//, '')         // z. B. demos/custom/demo.html
-    .replace(/\.html$/, '')        // → demos/custom/demo
-    .replace(/\//g, '_');          // → demos_custom_demo
-
-  entries[name] = path.resolve(__dirname, file);
-  return entries;
-}, {} as Record<string, string>);
+const root = resolve(import.meta.dirname, 'src');
+const htmlInputs = globSync(['index.html', 'demos/**/demo.html'], { cwd: root })
+  .sort()
+  .map((file) => resolve(root, file));
 
 export default defineConfig({
-  root: 'src',
+  root,
   base: './',
   build: {
     outDir: '../dist',
     emptyOutDir: true,
-    rollupOptions: {
-      input: htmlInputs
-    }
-  }
+    target: ['chrome107', 'edge107', 'firefox104', 'safari16'],
+    rolldownOptions: {
+      input: htmlInputs,
+    },
+  },
 });
