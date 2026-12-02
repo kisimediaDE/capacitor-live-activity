@@ -4,8 +4,8 @@ Minimal Node/TS server to send **Live Activity** pushes via **Firebase Cloud Mes
 
 ## Requirements
 
-- Node 18+
-- Firebase Admin SDK **>= 13.5.0** (supports `apns.liveActivityToken`)
+- Node.js 24+
+- Firebase Admin SDK 14 (installed by `npm ci`)
 - A Firebase project with **APNs key** configured
 - On-device iOS 17.2+ for **remote start** (push-to-start)
 - Your app must collect:
@@ -23,17 +23,19 @@ The example server exposes `POST /live-activity/register-token` for native token
 
 ```ts
 await LiveActivity.setUpdateTokenEndpoint({
-  url: 'http://localhost:3000/live-activity/register-token',
+  url: 'https://your-demo-server.example/live-activity/register-token',
 });
 ```
 
 The plugin posts `{ id, activityId, token }` when ActivityKit provides a per-activity update token.
+
+For device testing, use an HTTPS endpoint reachable from the iPhone. The native plugin accepts HTTP URLs for loopback hosts on the device.
 
 ## Setup
 
 ```bash
 cp .env.example .env
 # set GOOGLE_APPLICATION_CREDENTIALS to your service account JSON
-npm i
+npm ci
 npm run dev
 ```

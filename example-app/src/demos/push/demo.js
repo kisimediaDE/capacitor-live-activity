@@ -4,6 +4,10 @@ import { FirebaseMessaging } from '@capacitor-firebase/messaging';
 const $ = (id) => document.getElementById(id);
 const log = (m) => { $('log').textContent += `[${new Date().toLocaleTimeString()}] ${m}\n`; };
 
+let pushToStartListener;
+let pushToStartObservation;
+let activityTokenListener;
+
 const LS = {
   BASE_URL: 'liveactivity.baseurl',
   FCM: 'liveactivity.fcm',
@@ -60,12 +64,20 @@ window.getFcm = async () => {
 
 window.observeP2S = async () => {
   try {
-    await LiveActivity.observePushToStartToken();
-    LiveActivity.addListener('liveActivityPushToStartToken', ({ token }) => {
+    pushToStartListener ??= LiveActivity.addListener('liveActivityPushToStartToken', ({ token }) => {
       $('p2s').value = token;
       localStorage.setItem(LS.P2S, token);
       log('🔑 Push-to-Start token updated.');
+    }).catch((error) => {
+      pushToStartListener = undefined;
+      throw error;
     });
+    await pushToStartListener;
+    pushToStartObservation ??= LiveActivity.observePushToStartToken().catch((error) => {
+      pushToStartObservation = undefined;
+      throw error;
+    });
+    await pushToStartObservation;
     log('👂 Listening for Push-to-Start token…');
   } catch (e) {
     log('❌ observePushToStartToken: ' + e.message);
@@ -74,14 +86,15 @@ window.observeP2S = async () => {
 
 window.observeActivityTokens = async () => {
   try {
-    // Event-Name deines Plugins: hier "liveActivityPushToken"
-    LiveActivity.addListener('liveActivityPushToken', ({ id, token }) => {
+    activityTokenListener ??= LiveActivity.addListener('liveActivityPushToken', ({ id, token }) => {
       $('push').value = token;
       localStorage.setItem(LS.PUSH, token);
       log(`🧩 Activity push token for "${id}" received.`);
+    }).catch((error) => {
+      activityTokenListener = undefined;
+      throw error;
     });
-    // Falls dein Plugin einen Start-Call braucht, der Token-Updates triggert,
-    // starte lokal eine Dummy-Activity (optional).
+    await activityTokenListener;
     log('👂 Listening for per-activity push token…');
   } catch (e) {
     log('❌ observeActivityTokens: ' + e.message);

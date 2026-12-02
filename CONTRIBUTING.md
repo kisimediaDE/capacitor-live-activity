@@ -7,13 +7,13 @@ This guide provides instructions for contributing to this Capacitor plugin.
 ### Local Setup
 
 1. Fork and clone the repo.
-1. Install the dependencies.
+1. Use Node.js 24+ and install the dependencies.
 
     ```shell
-    npm install
+    npm ci
     ```
 
-1. Install SwiftLint if you're on macOS.
+1. Use Xcode 27+ for iOS builds. Install SwiftLint on macOS if you want to run the Swift linter locally.
 
     ```shell
     brew install swiftlint
@@ -43,10 +43,12 @@ This template is integrated with ESLint, Prettier, and SwiftLint. Using these to
 
 ## Publishing
 
-There is a `prepublishOnly` hook in `package.json` which prepares the plugin before publishing, so all you need to do is run:
+Update `package.json`, `package-lock.json`, and `CHANGELOG.md` for the release. Replace the unreleased marker with the release date and verify the npm package contents locally.
 
 ```shell
-npm publish
+npm ci
+npm run build
+npm pack --dry-run
 ```
 
-> **Note**: The [`files`](https://docs.npmjs.com/cli/v7/configuring-npm/package-json#files) array in `package.json` specifies which files get published. If you rename files/directories or add files elsewhere, you may need to update it.
+Push a `v<version>` tag matching `package.json` when the release is approved. The [release workflow](./.github/workflows/release.yml) runs CI before publishing to npm. Configure the `release.yml` workflow as an npm trusted publisher or provide a publishing token through the repository's `NPM_TOKEN` secret.

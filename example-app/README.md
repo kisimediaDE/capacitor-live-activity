@@ -1,43 +1,41 @@
-# Demo App (`example-app`)
+# Live Activity Example App
 
-This plugin includes an interactive example app located in the `example-app/` folder.
+The example uses Capacitor 9, Vite 8, Swift Package Manager, and a Live Activity widget extension.
 
-The app is built with HTML/CSS/JS and designed for **testing on real iOS devices** via Capacitor.
+## Run on iOS
 
-## Usage
+Use Node.js 24+, Xcode 27+, and an iPhone running iOS 16.2 or later. From the repository root, build the local plugin, then build and sync the app.
 
 ```bash
+npm ci
+npm run build
 cd example-app
-npm install
-npx cap sync
+npm ci
+npm run build
+npx cap sync ios
 npx cap open ios
 ```
 
-Then build and run the app on a physical iOS device using Xcode.
+Select your development team for the app and widget targets in Xcode, then run the **App** scheme. If you rebuild the plugin, rerun `npm ci` in `example-app` to refresh the installed copy before building and syncing again.
 
-> ⚠️ Live Activities only work on real devices (not simulators or browsers).
+## Demos
 
-## Features
+| Demo | What it covers |
+| --- | --- |
+| Custom | Display arbitrary key-value pairs |
+| Delivery | Delivery status and ETA |
+| Taxi | Driver and ride information |
+| Food | Food order progress |
+| Egg Timer | Countdown timer |
+| Workout | Distance, duration, and pace |
+| Scheduled | Schedule a Live Activity on iOS 26+ |
+| Push | Remote start on iOS 17.2+, remote updates and dismissal, and token registration |
 
-- Interactive UI for testing Live Activities
-- Prefilled demo data for each use case
-- Real-time updates and alert testing
-- Visual feedback via log console
-- Each demo is isolated under `src/demos/{type}`
+The `type` field in `attributes` selects the widget's SwiftUI layout. Each demo's web source is under `src/demos/`.
 
-## Available Demos
+## Test the Push demo
 
-| Type        | Description                        |
-|-------------|------------------------------------|
-| `custom`    | Generic key-value preview          |
-| `delivery`  | Track delivery status + ETA        |
-| `taxi`      | Show driver and live ride info     |
-| `food`      | Display food order progress        |
-| `eggtimer`  | Live countdown timer               |
-| `workout`   | Track distance, duration, and pace |
-
-Each demo provides its own HTML and JS file to simulate Live Activity creation, updates, and dismissal.
-
-## Switching Layout
-
-The `type` field in `attributes` (e.g. `"delivery"`) determines which SwiftUI layout is rendered in your widget extension.
+1. Register the example app's bundle ID in Firebase and configure an APNs authentication key. Place `GoogleService-Info.plist` in `ios/App/App/` so Xcode bundles it with the app.
+2. Set up the [example server](../example-server/README.md) with the same Firebase project and bundle ID.
+3. Enter a server URL reachable from the iPhone. Use HTTPS for native update-token registration.
+4. On the iPhone, obtain an FCM registration token and the appropriate ActivityKit token in the Push demo. Test push-to-start with the app in the background.

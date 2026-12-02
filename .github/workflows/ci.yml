@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_call:
   pull_request:
   push:
     branches:
@@ -19,20 +20,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Lint workflows
-        uses: devops-actions/actionlint@v0.1.12
+        uses: devops-actions/actionlint@v2.0.1
 
   plugin-web:
     name: Plugin (Web)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -51,13 +52,13 @@ jobs:
 
   plugin-ios:
     name: Plugin (iOS)
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -73,10 +74,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -90,30 +91,57 @@ jobs:
       - name: Build plugin
         run: npm run build
 
-      - name: Pack plugin tarball
-        run: echo "PLUGIN_TGZ=$(npm pack --silent)" >> "$GITHUB_ENV"
-
       - name: Install example app dependencies
         working-directory: example-app
         run: npm ci
 
-      - name: Install packaged plugin in example app
-        working-directory: example-app
-        run: npm install --no-save "../${PLUGIN_TGZ}"
-
       - name: Build example app web
         working-directory: example-app
         run: npm run build
+
+  example-app-ios:
+    name: Example App and Widget (iOS)
+    runs-on: xcode-27
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            example-app/package-lock.json
+
+      - name: Install and build plugin
+        run: npm ci && npm run build
+
+      - name: Install, build, and sync example app
+        working-directory: example-app
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
+
+      - name: Build example app and widget
+        working-directory: example-app
+        run: >-
+          xcodebuild -project ios/App/App.xcodeproj -scheme App
+          -configuration Release -destination generic/platform=iOS
+          -onlyUsePackageVersionsFromResolvedFile
+          CODE_SIGNING_ALLOWED=NO build
 
   example-server:
     name: Example Server
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm

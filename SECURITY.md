@@ -7,8 +7,8 @@ Security updates are provided for the latest major version of
 
 | Version | Supported |
 | ------- | --------- |
-| 8.x     | Yes       |
-| < 8.0   | No        |
+| 9.x     | Yes       |
+| < 9.0   | No        |
 
 Older major versions may still receive fixes at the maintainers' discretion,
 but they are not actively supported.

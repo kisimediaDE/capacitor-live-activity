@@ -1,10 +1,5 @@
 {
-  "appId": "de.kisimedia.LiveActivityPlugin",
+  "appId": "de.kisimedia.CapacitorLiveActivityPlugin",
   "appName": "LiveActivityPlugin",
-  "webDir": "dist",
-  "plugins": {
-    "SplashScreen": {
-      "launchAutoHide": false
-    }
-  }
+  "webDir": "dist"
 }
