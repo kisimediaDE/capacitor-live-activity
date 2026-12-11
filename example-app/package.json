@@ -17,7 +17,7 @@
 		"preview": "vite preview"
 	},
 	"dependencies": {
-		"@capacitor-firebase/messaging": "^8.6.0",
+		"@capacitor-firebase/messaging": "^8.7.0",
 		"@capacitor/core": "^9.0.0",
 		"@capacitor/ios": "^9.0.0",
 		"capacitor-live-activity": "file:..",
