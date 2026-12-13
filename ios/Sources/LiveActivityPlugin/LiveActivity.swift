@@ -137,27 +137,28 @@ private struct CachedUpdateToken: Codable {
         }
     }
 
-    @objc public func start(id: String, attributes: [String: String], content: [String: String])
+    @objc public func start(id: String, attributes: [String: String], content: [String: String], staleDate: NSNumber?)
         async throws
     {
         let attr = GenericAttributes(id: id, staticValues: attributes)
         let state = GenericAttributes.ContentState(values: content)
         let activity = try Activity<GenericAttributes>.request(
-            attributes: attr, content: ActivityContent(state: state, staleDate: nil))
+            attributes: attr, content: ActivityContent(state: state, staleDate: date(from: staleDate)))
         setActivity(activity, for: id, observePushTokenUpdates: false)
     }
 
     @objc public func startActivityWithPush(
         _ id: String,
         attributes: [String: String],
-        content: [String: String]
+        content: [String: String],
+        staleDate: NSNumber?
     ) async throws -> String {
         let attr = GenericAttributes(id: id, staticValues: attributes)
         let state = GenericAttributes.ContentState(values: content)
 
         let activity = try Activity<GenericAttributes>.request(
             attributes: attr,
-            content: ActivityContent(state: state, staleDate: nil),
+            content: ActivityContent(state: state, staleDate: date(from: staleDate)),
             pushType: .token
         )
 
@@ -212,10 +213,10 @@ private struct CachedUpdateToken: Codable {
         return activity.id
     }
 
-    @objc public func update(id: String, content: [String: String]) async {
+    @objc public func update(id: String, content: [String: String], staleDate: NSNumber?) async {
         if let activity = activity(for: id), isRunningActivity(activity) {
             let state = GenericAttributes.ContentState(values: content)
-            await activity.update(ActivityContent(state: state, staleDate: nil))
+            await activity.update(ActivityContent(state: state, staleDate: date(from: staleDate)))
         }
     }
 
@@ -288,7 +289,7 @@ private struct CachedUpdateToken: Codable {
         return [
             "id": activity.id,
             "values": activity.content.state.values,
-            "isStale": activity.content.staleDate != nil,
+            "isStale": activity.activityState == .stale,
             "isEnded": activity.activityState == .ended,
             "startedAt": activity.content.state.values["startedAt"] ?? "",
         ]
@@ -637,5 +638,10 @@ extension LiveActivity {
     private static func isLoopbackHost(_ host: String?) -> Bool {
         guard let host = host?.lowercased() else { return false }
         return ["localhost", "127.0.0.1", "::1"].contains(host)
+    }
+
+    private func date(from timestamp: NSNumber?) -> Date? {
+        guard let timestamp else { return nil }
+        return Date(timeIntervalSince1970: timestamp.doubleValue)
     }
 }

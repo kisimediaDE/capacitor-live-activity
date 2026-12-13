@@ -615,12 +615,13 @@ Emitted when the lifecycle of a Live Activity changes (e.g. active → stale).
 
 Options for starting a Live Activity.
 
-| Prop               | Type                                                            | Description                                           |
-| ------------------ | --------------------------------------------------------------- | ----------------------------------------------------- |
-| **`id`**           | <code>string</code>                                             | Logical identifier you use to reference the activity. |
-| **`attributes`**   | <code><a href="#record">Record</a>&lt;string, string&gt;</code> | Immutable attributes for the activity.                |
-| **`contentState`** | <code><a href="#record">Record</a>&lt;string, string&gt;</code> | Initial dynamic content state.                        |
-| **`timestamp`**    | <code>number</code>                                             | Optional UNIX timestamp when the activity started.    |
+| Prop               | Type                                                            | Description                                              |
+| ------------------ | --------------------------------------------------------------- | -------------------------------------------------------- |
+| **`id`**           | <code>string</code>                                             | Logical identifier you use to reference the activity.    |
+| **`attributes`**   | <code><a href="#record">Record</a>&lt;string, string&gt;</code> | Immutable attributes for the activity.                   |
+| **`contentState`** | <code><a href="#record">Record</a>&lt;string, string&gt;</code> | Initial dynamic content state.                           |
+| **`timestamp`**    | <code>number</code>                                             | Optional UNIX timestamp when the activity started.       |
+| **`staleDate`**    | <code>number</code>                                             | Optional UNIX timestamp when the activity becomes stale. |
 
 
 #### ScheduledActivityOptions
@@ -659,6 +660,7 @@ Options for updating a Live Activity.
 | **`contentState`** | <code><a href="#record">Record</a>&lt;string, string&gt;</code>   | Updated dynamic content state.                                                   |
 | **`alert`**        | <code><a href="#alertconfiguration">AlertConfiguration</a></code> | Optional alert configuration to show a notification banner or Apple Watch alert. |
 | **`timestamp`**    | <code>number</code>                                               | Optional UNIX timestamp for the update.                                          |
+| **`staleDate`**    | <code>number</code>                                               | Optional UNIX timestamp when the activity becomes stale.                         |
 
 
 #### EndActivityOptions

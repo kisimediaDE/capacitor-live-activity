@@ -207,6 +207,11 @@ export interface StartActivityOptions {
    * Optional UNIX timestamp when the activity started.
    */
   timestamp?: number;
+
+  /**
+   * Optional UNIX timestamp when the activity becomes stale.
+   */
+  staleDate?: number;
 }
 
 /**
@@ -300,6 +305,11 @@ export interface UpdateActivityOptions {
    * Optional UNIX timestamp for the update.
    */
   timestamp?: number;
+
+  /**
+   * Optional UNIX timestamp when the activity becomes stale.
+   */
+  staleDate?: number;
 }
 
 /**

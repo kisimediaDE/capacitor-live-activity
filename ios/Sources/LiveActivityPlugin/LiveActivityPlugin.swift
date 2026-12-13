@@ -55,11 +55,12 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
+        let staleDate = call.getDouble("staleDate").map(NSNumber.init(value:))
         let response = AsyncPluginCall(call: call)
         Task {
             do {
                 try await implementation.start(
-                    id: id, attributes: attributes, content: contentState)
+                    id: id, attributes: attributes, content: contentState, staleDate: staleDate)
                 response.call.resolve()
             } catch {
                 response.call.reject("Failed to start activity: \(error.localizedDescription)")
@@ -76,12 +77,13 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
         let id = call.getString("id") ?? UUID().uuidString
         let attributes = call.getObject("attributes") as? [String: String] ?? [:]
         let contentState = call.getObject("contentState") as? [String: String] ?? [:]
+        let staleDate = call.getDouble("staleDate").map(NSNumber.init(value:))
 
         let response = AsyncPluginCall(call: call)
         Task {
             do {
                 let activityId = try await implementation.startActivityWithPush(
-                    id, attributes: attributes, content: contentState
+                    id, attributes: attributes, content: contentState, staleDate: staleDate
                 )
                 response.call.resolve(["activityId": activityId])
             } catch {
@@ -141,9 +143,10 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
+        let staleDate = call.getDouble("staleDate").map(NSNumber.init(value:))
         let response = AsyncPluginCall(call: call)
         Task {
-            await implementation.update(id: id, content: contentState)
+            await implementation.update(id: id, content: contentState, staleDate: staleDate)
             response.call.resolve()
         }
     }
