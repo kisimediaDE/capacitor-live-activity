@@ -107,6 +107,7 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
             let enablePushToUpdate = call.getBool("enablePushToUpdate") ?? false
             let styleString = call.getString("style") ?? "standard"
             let alertConfig = alertConfiguration.compactMapValues { $0 as? String }
+            let staleDate = call.getDouble("staleDate").map(NSNumber.init(value:))
             let response = AsyncPluginCall(call: call)
 
             Task {
@@ -118,7 +119,8 @@ public class LiveActivityPlugin: CAPPlugin, CAPBridgedPlugin {
                         startDate: Date(timeIntervalSince1970: startDate),
                         alertConfig: alertConfig,
                         enablePushToUpdate: enablePushToUpdate,
-                        style: styleString
+                        style: styleString,
+                        staleDate: staleDate
                     )
                     response.call.resolve(["activityId": activityId])
                 } catch {

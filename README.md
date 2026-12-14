@@ -200,6 +200,29 @@ await LiveActivity.endActivity({
 });
 ```
 
+### Stale dates
+
+`staleDate` is a UNIX timestamp in seconds, like `startDate` and `dismissalDate`. Once it passes, ActivityKit moves the activity to the `stale` state and `getCurrentActivity()` reports `isStale: true`, so your widget can show that its content is out of date.
+
+Each update replaces the stale date. If you omit `staleDate` in `updateActivity()`, the update is sent without one and a stale date from an earlier start or update no longer applies. Pass it on every update to keep one.
+
+```typescript
+const inOneHour = Math.floor(Date.now() / 1000) + 60 * 60;
+
+await LiveActivity.startActivity({
+  id: 'my-activity',
+  attributes: { title: 'Delivery' },
+  contentState: { status: 'On the way' },
+  staleDate: inOneHour,
+});
+
+await LiveActivity.updateActivity({
+  id: 'my-activity',
+  contentState: { status: 'Almost there!' },
+  staleDate: Math.floor(Date.now() / 1000) + 60 * 60,
+});
+```
+
 ### Scheduled Live Activity (iOS 26+)
 
 Schedule a Live Activity to start at a future date, perfect for upcoming events like sports games, meetings, or deliveries:
@@ -615,28 +638,29 @@ Emitted when the lifecycle of a Live Activity changes (e.g. active → stale).
 
 Options for starting a Live Activity.
 
-| Prop               | Type                                                            | Description                                              |
-| ------------------ | --------------------------------------------------------------- | -------------------------------------------------------- |
-| **`id`**           | <code>string</code>                                             | Logical identifier you use to reference the activity.    |
-| **`attributes`**   | <code><a href="#record">Record</a>&lt;string, string&gt;</code> | Immutable attributes for the activity.                   |
-| **`contentState`** | <code><a href="#record">Record</a>&lt;string, string&gt;</code> | Initial dynamic content state.                           |
-| **`timestamp`**    | <code>number</code>                                             | Optional UNIX timestamp when the activity started.       |
-| **`staleDate`**    | <code>number</code>                                             | Optional UNIX timestamp when the activity becomes stale. |
+| Prop               | Type                                                            | Description                                                                                                                                                                                                                                      |
+| ------------------ | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **`id`**           | <code>string</code>                                             | Logical identifier you use to reference the activity.                                                                                                                                                                                            |
+| **`attributes`**   | <code><a href="#record">Record</a>&lt;string, string&gt;</code> | Immutable attributes for the activity.                                                                                                                                                                                                           |
+| **`contentState`** | <code><a href="#record">Record</a>&lt;string, string&gt;</code> | Initial dynamic content state.                                                                                                                                                                                                                   |
+| **`timestamp`**    | <code>number</code>                                             | Optional UNIX timestamp when the activity started.                                                                                                                                                                                               |
+| **`staleDate`**    | <code>number</code>                                             | Optional UNIX timestamp (in seconds) when the activity becomes stale. Once this date passes, ActivityKit moves the activity to the `stale` state and `getCurrentActivity()` reports `isStale: true`. If omitted, the activity has no stale date. |
 
 
 #### ScheduledActivityOptions
 
 Options for scheduling a Live Activity to start at a future date (iOS 26+).
 
-| Prop                     | Type                                                              | Description                                                                                                                                                                                                             | Default                 |
-| ------------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| **`id`**                 | <code>string</code>                                               | Logical identifier you use to reference the activity.                                                                                                                                                                   |                         |
-| **`attributes`**         | <code><a href="#record">Record</a>&lt;string, string&gt;</code>   | Immutable attributes for the activity.                                                                                                                                                                                  |                         |
-| **`contentState`**       | <code><a href="#record">Record</a>&lt;string, string&gt;</code>   | Initial dynamic content state.                                                                                                                                                                                          |                         |
-| **`startDate`**          | <code>number</code>                                               | UNIX timestamp (in seconds) when the Live Activity should start. Must be in the future. The system will start the activity at this time even if the app is in the background.                                           |                         |
-| **`alertConfiguration`** | <code><a href="#alertconfiguration">AlertConfiguration</a></code> | Alert configuration to notify the user when the activity starts. Required for scheduled activities to inform users about the started Live Activity.                                                                     |                         |
-| **`enablePushToUpdate`** | <code>boolean</code>                                              | Whether to enable push notifications for this activity. If true, the activity will receive push token updates via the `liveActivityPushToken` event.                                                                    | <code>false</code>      |
-| **`style`**              | <code>'standard' \| 'transient'</code>                            | Activity style: 'standard' or 'transient'. - 'standard': Activity continues until explicitly ended or max duration reached. - 'transient': Activity appears in Dynamic Island but ends automatically when device locks. | <code>'standard'</code> |
+| Prop                     | Type                                                              | Description                                                                                                                                                                                                                                      | Default                 |
+| ------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
+| **`id`**                 | <code>string</code>                                               | Logical identifier you use to reference the activity.                                                                                                                                                                                            |                         |
+| **`attributes`**         | <code><a href="#record">Record</a>&lt;string, string&gt;</code>   | Immutable attributes for the activity.                                                                                                                                                                                                           |                         |
+| **`contentState`**       | <code><a href="#record">Record</a>&lt;string, string&gt;</code>   | Initial dynamic content state.                                                                                                                                                                                                                   |                         |
+| **`startDate`**          | <code>number</code>                                               | UNIX timestamp (in seconds) when the Live Activity should start. Must be in the future. The system will start the activity at this time even if the app is in the background.                                                                    |                         |
+| **`alertConfiguration`** | <code><a href="#alertconfiguration">AlertConfiguration</a></code> | Alert configuration to notify the user when the activity starts. Required for scheduled activities to inform users about the started Live Activity.                                                                                              |                         |
+| **`enablePushToUpdate`** | <code>boolean</code>                                              | Whether to enable push notifications for this activity. If true, the activity will receive push token updates via the `liveActivityPushToken` event.                                                                                             | <code>false</code>      |
+| **`style`**              | <code>'standard' \| 'transient'</code>                            | Activity style: 'standard' or 'transient'. - 'standard': Activity continues until explicitly ended or max duration reached. - 'transient': Activity appears in Dynamic Island but ends automatically when device locks.                          | <code>'standard'</code> |
+| **`staleDate`**          | <code>number</code>                                               | Optional UNIX timestamp (in seconds) when the activity becomes stale. Once this date passes, ActivityKit moves the activity to the `stale` state and `getCurrentActivity()` reports `isStale: true`. If omitted, the activity has no stale date. |                         |
 
 
 #### AlertConfiguration
@@ -654,13 +678,13 @@ Alert configuration shown for certain updates.
 
 Options for updating a Live Activity.
 
-| Prop               | Type                                                              | Description                                                                      |
-| ------------------ | ----------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **`id`**           | <code>string</code>                                               | Logical identifier of the activity to update.                                    |
-| **`contentState`** | <code><a href="#record">Record</a>&lt;string, string&gt;</code>   | Updated dynamic content state.                                                   |
-| **`alert`**        | <code><a href="#alertconfiguration">AlertConfiguration</a></code> | Optional alert configuration to show a notification banner or Apple Watch alert. |
-| **`timestamp`**    | <code>number</code>                                               | Optional UNIX timestamp for the update.                                          |
-| **`staleDate`**    | <code>number</code>                                               | Optional UNIX timestamp when the activity becomes stale.                         |
+| Prop               | Type                                                              | Description                                                                                                                                                                                                                                                                               |
+| ------------------ | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **`id`**           | <code>string</code>                                               | Logical identifier of the activity to update.                                                                                                                                                                                                                                             |
+| **`contentState`** | <code><a href="#record">Record</a>&lt;string, string&gt;</code>   | Updated dynamic content state.                                                                                                                                                                                                                                                            |
+| **`alert`**        | <code><a href="#alertconfiguration">AlertConfiguration</a></code> | Optional alert configuration to show a notification banner or Apple Watch alert.                                                                                                                                                                                                          |
+| **`timestamp`**    | <code>number</code>                                               | Optional UNIX timestamp for the update.                                                                                                                                                                                                                                                   |
+| **`staleDate`**    | <code>number</code>                                               | Optional UNIX timestamp (in seconds) when the activity becomes stale. Each update replaces the previous stale date. If omitted, the update is sent without a stale date, so a stale date from an earlier start or update no longer applies. Pass `staleDate` on every update to keep one. |
 
 
 #### EndActivityOptions
@@ -680,13 +704,13 @@ Options for ending a Live Activity.
 
 Represents the state of a Live Activity returned by the plugin.
 
-| Prop            | Type                                                            | Description                                            |
-| --------------- | --------------------------------------------------------------- | ------------------------------------------------------ |
-| **`id`**        | <code>string</code>                                             | System activity identifier (`Activity.id`).            |
-| **`values`**    | <code><a href="#record">Record</a>&lt;string, string&gt;</code> | Current dynamic values.                                |
-| **`isStale`**   | <code>boolean</code>                                            | Whether the activity is stale.                         |
-| **`isEnded`**   | <code>boolean</code>                                            | Whether the activity has ended.                        |
-| **`startedAt`** | <code>string</code>                                             | ISO string of when the activity started (if provided). |
+| Prop            | Type                                                            | Description                                                                                   |
+| --------------- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| **`id`**        | <code>string</code>                                             | System activity identifier (`Activity.id`).                                                   |
+| **`values`**    | <code><a href="#record">Record</a>&lt;string, string&gt;</code> | Current dynamic values.                                                                       |
+| **`isStale`**   | <code>boolean</code>                                            | Whether ActivityKit reports the activity as stale, which happens once its `staleDate` passes. |
+| **`isEnded`**   | <code>boolean</code>                                            | Whether the activity has ended.                                                               |
+| **`startedAt`** | <code>string</code>                                             | ISO string of when the activity started (if provided).                                        |
 
 
 #### ListActivitiesResult

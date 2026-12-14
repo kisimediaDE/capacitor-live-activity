@@ -209,7 +209,10 @@ export interface StartActivityOptions {
   timestamp?: number;
 
   /**
-   * Optional UNIX timestamp when the activity becomes stale.
+   * Optional UNIX timestamp (in seconds) when the activity becomes stale.
+   * Once this date passes, ActivityKit moves the activity to the `stale` state
+   * and `getCurrentActivity()` reports `isStale: true`.
+   * If omitted, the activity has no stale date.
    */
   staleDate?: number;
 }
@@ -260,6 +263,14 @@ export interface ScheduledActivityOptions {
    * @default 'standard'
    */
   style?: 'standard' | 'transient';
+
+  /**
+   * Optional UNIX timestamp (in seconds) when the activity becomes stale.
+   * Once this date passes, ActivityKit moves the activity to the `stale` state
+   * and `getCurrentActivity()` reports `isStale: true`.
+   * If omitted, the activity has no stale date.
+   */
+  staleDate?: number;
 }
 
 /**
@@ -307,7 +318,10 @@ export interface UpdateActivityOptions {
   timestamp?: number;
 
   /**
-   * Optional UNIX timestamp when the activity becomes stale.
+   * Optional UNIX timestamp (in seconds) when the activity becomes stale.
+   * Each update replaces the previous stale date. If omitted, the update is sent
+   * without a stale date, so a stale date from an earlier start or update no longer
+   * applies. Pass `staleDate` on every update to keep one.
    */
   staleDate?: number;
 }
@@ -364,7 +378,7 @@ export interface LiveActivityState {
   values: Record<string, string>;
 
   /**
-   * Whether the activity is stale.
+   * Whether ActivityKit reports the activity as stale, which happens once its `staleDate` passes.
    */
   isStale: boolean;
 

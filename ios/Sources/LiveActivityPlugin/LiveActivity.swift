@@ -137,14 +137,30 @@ private struct CachedUpdateToken: Codable {
         }
     }
 
-    @objc public func start(id: String, attributes: [String: String], content: [String: String], staleDate: NSNumber?)
+    @objc public func start(id: String, attributes: [String: String], content: [String: String])
         async throws
     {
+        try await start(id: id, attributes: attributes, content: content, staleDate: nil)
+    }
+
+    @objc public func start(
+        id: String,
+        attributes: [String: String],
+        content: [String: String],
+        staleDate: NSNumber?
+    ) async throws {
         let attr = GenericAttributes(id: id, staticValues: attributes)
-        let state = GenericAttributes.ContentState(values: content)
         let activity = try Activity<GenericAttributes>.request(
-            attributes: attr, content: ActivityContent(state: state, staleDate: date(from: staleDate)))
+            attributes: attr, content: Self.activityContent(values: content, staleDate: staleDate))
         setActivity(activity, for: id, observePushTokenUpdates: false)
+    }
+
+    @objc public func startActivityWithPush(
+        _ id: String,
+        attributes: [String: String],
+        content: [String: String]
+    ) async throws -> String {
+        try await startActivityWithPush(id, attributes: attributes, content: content, staleDate: nil)
     }
 
     @objc public func startActivityWithPush(
@@ -154,11 +170,10 @@ private struct CachedUpdateToken: Codable {
         staleDate: NSNumber?
     ) async throws -> String {
         let attr = GenericAttributes(id: id, staticValues: attributes)
-        let state = GenericAttributes.ContentState(values: content)
 
         let activity = try Activity<GenericAttributes>.request(
             attributes: attr,
-            content: ActivityContent(state: state, staleDate: date(from: staleDate)),
+            content: Self.activityContent(values: content, staleDate: staleDate),
             pushType: .token
         )
 
@@ -177,9 +192,31 @@ private struct CachedUpdateToken: Codable {
         enablePushToUpdate: Bool,
         style: String
     ) async throws -> String {
+        try await startActivityScheduled(
+            id: id,
+            attributes: attributes,
+            content: content,
+            startDate: startDate,
+            alertConfig: alertConfig,
+            enablePushToUpdate: enablePushToUpdate,
+            style: style,
+            staleDate: nil
+        )
+    }
+
+    @available(iOS 26.0, *)
+    @objc public func startActivityScheduled(
+        id: String,
+        attributes: [String: String],
+        content: [String: String],
+        startDate: Date,
+        alertConfig: [String: Any],
+        enablePushToUpdate: Bool,
+        style: String,
+        staleDate: NSNumber?
+    ) async throws -> String {
         let attr = GenericAttributes(id: id, staticValues: attributes)
-        let state = GenericAttributes.ContentState(values: content)
-        let activityContent = ActivityContent(state: state, staleDate: nil)
+        let activityContent = Self.activityContent(values: content, staleDate: staleDate)
 
         // Parse alert configuration
         let alertTitle = alertConfig["title"] as? String ?? ""
@@ -213,10 +250,15 @@ private struct CachedUpdateToken: Codable {
         return activity.id
     }
 
+    @objc public func update(id: String, content: [String: String]) async {
+        await update(id: id, content: content, staleDate: nil)
+    }
+
+    /// Replaces the activity content. A nil `staleDate` sends content without a stale date,
+    /// which replaces any stale date set by an earlier start or update.
     @objc public func update(id: String, content: [String: String], staleDate: NSNumber?) async {
         if let activity = activity(for: id), isRunningActivity(activity) {
-            let state = GenericAttributes.ContentState(values: content)
-            await activity.update(ActivityContent(state: state, staleDate: date(from: staleDate)))
+            await activity.update(Self.activityContent(values: content, staleDate: staleDate))
         }
     }
 
@@ -640,8 +682,13 @@ extension LiveActivity {
         return ["localhost", "127.0.0.1", "::1"].contains(host)
     }
 
-    private func date(from timestamp: NSNumber?) -> Date? {
-        guard let timestamp else { return nil }
-        return Date(timeIntervalSince1970: timestamp.doubleValue)
+    /// Builds the content for start and update calls. `staleDate` is a UNIX timestamp in seconds.
+    static func activityContent(values: [String: String], staleDate: NSNumber?)
+        -> ActivityContent<GenericAttributes.ContentState>
+    {
+        ActivityContent(
+            state: GenericAttributes.ContentState(values: values),
+            staleDate: staleDate.map { Date(timeIntervalSince1970: $0.doubleValue) }
+        )
     }
 }
