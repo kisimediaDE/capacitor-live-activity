@@ -311,6 +311,132 @@ final class LiveActivityPluginTests: XCTestCase {
         }
     }
 
+    func testActivityContentReadsStaleDateAsUnixSeconds() {
+        if #available(iOS 16.2, *) {
+            let staleDate = Date().addingTimeInterval(3600).timeIntervalSince1970.rounded()
+
+            let content = LiveActivity.activityContent(
+                values: ["step": "1"], staleDate: NSNumber(value: staleDate))
+
+            XCTAssertEqual(content.staleDate, Date(timeIntervalSince1970: staleDate))
+            XCTAssertEqual(content.state.values, ["step": "1"])
+            XCTAssertNil(LiveActivity.activityContent(values: [:], staleDate: nil).staleDate)
+        }
+    }
+
+    func testLegacyObjectiveCSelectorsRemainAvailable() {
+        if #available(iOS 16.2, *) {
+            let selectors = [
+                "startWithId:attributes:content:completionHandler:",
+                "startWithId:attributes:content:staleDate:completionHandler:",
+                "startActivityWithPush:attributes:content:completionHandler:",
+                "startActivityWithPush:attributes:content:staleDate:completionHandler:",
+                "startActivityScheduledWithId:attributes:content:startDate:alertConfig:"
+                    + "enablePushToUpdate:style:completionHandler:",
+                "startActivityScheduledWithId:attributes:content:startDate:alertConfig:"
+                    + "enablePushToUpdate:style:staleDate:completionHandler:",
+                "updateWithId:content:completionHandler:",
+                "updateWithId:content:staleDate:completionHandler:",
+            ]
+            for selector in selectors {
+                XCTAssertTrue(
+                    LiveActivity.instancesRespond(to: NSSelectorFromString(selector)), selector)
+            }
+        }
+    }
+
+    func testStartWithFutureStaleDateIsNotStale() async throws {
+        if #available(iOS 16.2, *) {
+            try skipIfActivitiesUnavailable()
+
+            let id = "future-stale-activity"
+            let content = ["step": "1"]
+            let staleDate = Date().addingTimeInterval(3600).timeIntervalSince1970.rounded()
+
+            do {
+                try await plugin.start(
+                    id: id, attributes: ["type": "stale"], content: content,
+                    staleDate: NSNumber(value: staleDate))
+            } catch {
+                throw XCTSkip("ActivityKit request not allowed in this environment: \(error)")
+            }
+
+            XCTAssertEqual(
+                systemActivity(id: id)?.content.staleDate, Date(timeIntervalSince1970: staleDate))
+            XCTAssertEqual(plugin.getCurrent(id: id)?["isStale"] as? Bool, false)
+
+            await plugin.end(
+                id: id, content: content, dismissalPolicy: "immediate", dismissalDate: nil)
+        } else {
+            throw XCTSkip("iOS < 16.2")
+        }
+    }
+
+    func testUpdateReplacesStaleDate() async throws {
+        if #available(iOS 16.2, *) {
+            try skipIfActivitiesUnavailable()
+
+            let id = "update-stale-activity"
+            let firstStaleDate = Date().addingTimeInterval(3600).timeIntervalSince1970.rounded()
+            let secondStaleDate = firstStaleDate + 3600
+
+            do {
+                try await plugin.start(
+                    id: id, attributes: ["type": "stale"], content: ["step": "1"],
+                    staleDate: NSNumber(value: firstStaleDate))
+            } catch {
+                throw XCTSkip("ActivityKit request not allowed in this environment: \(error)")
+            }
+
+            await plugin.update(
+                id: id, content: ["step": "2"], staleDate: NSNumber(value: secondStaleDate))
+            XCTAssertEqual(
+                systemActivity(id: id)?.content.staleDate,
+                Date(timeIntervalSince1970: secondStaleDate))
+            XCTAssertEqual(plugin.getCurrent(id: id)?["isStale"] as? Bool, false)
+
+            await plugin.update(id: id, content: ["step": "3"])
+            XCTAssertNil(systemActivity(id: id)?.content.staleDate)
+            XCTAssertEqual(
+                (plugin.getCurrent(id: id)?["values"] as? [String: String])?["step"], "3")
+
+            await plugin.end(
+                id: id, content: ["step": "3"], dismissalPolicy: "immediate", dismissalDate: nil)
+        } else {
+            throw XCTSkip("iOS < 16.2")
+        }
+    }
+
+    func testStartWithoutStaleDateHasNoStaleDate() async throws {
+        if #available(iOS 16.2, *) {
+            try skipIfActivitiesUnavailable()
+
+            let id = "no-stale-activity"
+            let content = ["step": "1"]
+
+            do {
+                try await plugin.start(id: id, attributes: ["type": "stale"], content: content)
+            } catch {
+                throw XCTSkip("ActivityKit request not allowed in this environment: \(error)")
+            }
+
+            XCTAssertNotNil(systemActivity(id: id))
+            XCTAssertNil(systemActivity(id: id)?.content.staleDate)
+            XCTAssertEqual(plugin.getCurrent(id: id)?["isStale"] as? Bool, false)
+
+            await plugin.end(
+                id: id, content: content, dismissalPolicy: "immediate", dismissalDate: nil)
+        } else {
+            throw XCTSkip("iOS < 16.2")
+        }
+    }
+
+    @available(iOS 16.2, *)
+    private func systemActivity(id: String) -> Activity<GenericAttributes>? {
+        guard let activityId = plugin.getCurrent(id: id)?["id"] as? String else { return nil }
+        return Activity<GenericAttributes>.activities.first { $0.id == activityId }
+    }
+
     // Optional: Nur für iOS 17.2+ manuell prüfbar – nicht automatisiert,
     // da ohne Host-/Entitlement und Foreground-State keine Tokens kommen.
     func testObservePushToStartToken_NoCrash() async {
